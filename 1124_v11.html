@@ -1070,6 +1070,8 @@
       </div></div></div></div></div></div></div></div></div>
       </div>
 
+      <div id="dept-color-legend" class="hidden sticky bottom-3 left-3 z-20 w-fit max-w-[92%] mt-2 ml-3 mb-3 px-3 py-2 rounded-xl border border-slate-200 bg-white/95 shadow-card text-[11px] text-slate-600" style="cursor:default"></div>
+
       <div id="empty-state" class="hidden absolute inset-0 flex items-center justify-center p-6 pointer-events-none">
         <div class="pointer-events-auto bg-white rounded-2xl border border-slate-200 shadow-card p-6 max-w-sm text-center">
           <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3 text-xl">
@@ -1210,6 +1212,13 @@
                   到職日期
                 </label>
                 <input id="member-hire-date" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20">
+              </div>
+
+              <div>
+                <label for="member-station" class="block text-xs font-semibold text-slate-700 mb-1">
+                  鄰近車站
+                </label>
+                <input id="member-station" type="text" placeholder="例如：桃園車站 / 內壢車站" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20">
               </div>
             </div>
           </div>
@@ -1486,6 +1495,8 @@
       memberParent: document.getElementById('member-parent'),
       memberExt: document.getElementById('member-ext'),
       memberHireDate: document.getElementById('member-hire-date'),
+      memberStation: document.getElementById('member-station'),
+      deptColorLegend: document.getElementById('dept-color-legend'),
       memberNotes: document.getElementById('member-notes'),
       btnDeleteInModal: document.getElementById('btn-delete-in-modal'),
       photoDropzone: document.getElementById('photo-dropzone'),
@@ -1870,7 +1881,7 @@
       if (!deptOk) return false;
 
       if (!q) return true;
-      const haystack = [member.name, member.title, member.dept, member.code, member.ext, member.hireDate, member.notes]
+      const haystack = [member.name, member.title, member.dept, member.code, member.ext, member.hireDate, member.station, member.notes]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
@@ -1920,6 +1931,59 @@
       });
 
       return { active: true, visibleIds, matchIds };
+    }
+
+    // 各單位專屬色盤（依單位名稱排序後依序配色，確保不同單位顏色不重複）
+    const DEPT_STATION_PALETTE = [
+      { bg: '#e0f2fe', fg: '#075985', bd: '#7dd3fc', dot: '#0ea5e9' },
+      { bg: '#dcfce7', fg: '#166534', bd: '#86efac', dot: '#22c55e' },
+      { bg: '#fef3c7', fg: '#92400e', bd: '#fcd34d', dot: '#f59e0b' },
+      { bg: '#fce7f3', fg: '#9d174d', bd: '#f9a8d4', dot: '#ec4899' },
+      { bg: '#ede9fe', fg: '#5b21b6', bd: '#c4b5fd', dot: '#8b5cf6' },
+      { bg: '#ffedd5', fg: '#9a3412', bd: '#fdba74', dot: '#f97316' },
+      { bg: '#ccfbf1', fg: '#115e59', bd: '#5eead4', dot: '#14b8a6' },
+      { bg: '#fee2e2', fg: '#991b1b', bd: '#fca5a5', dot: '#ef4444' },
+      { bg: '#e0e7ff', fg: '#3730a3', bd: '#a5b4fc', dot: '#6366f1' },
+      { bg: '#ecfccb', fg: '#3f6212', bd: '#bef264', dot: '#84cc16' },
+      { bg: '#cffafe', fg: '#155e75', bd: '#67e8f9', dot: '#06b6d4' },
+      { bg: '#f5f5f4', fg: '#44403c', bd: '#d6d3d1', dot: '#78716c' }
+    ];
+
+    function getDeptList() {
+      const set = new Set();
+      state.members.forEach((m) => set.add((m.dept || '未指定部門').trim()));
+      return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    }
+
+    function getDeptStationColor(dept = '') {
+      const name = (dept || '未指定部門').trim();
+      const idx = Math.max(0, getDeptList().indexOf(name));
+      return DEPT_STATION_PALETTE[idx % DEPT_STATION_PALETTE.length];
+    }
+
+    function renderDeptColorLegend() {
+      const box = els.deptColorLegend;
+      if (!box) return;
+      const stationMap = new Map();
+      state.members.forEach((m) => {
+        const d = (m.dept || '未指定部門').trim();
+        if (!stationMap.has(d)) stationMap.set(d, new Set());
+        const s = (m.station || '').trim();
+        if (s) stationMap.get(d).add(s);
+      });
+      const hasAnyStation = Array.from(stationMap.values()).some((s) => s.size > 0);
+      if (!hasAnyStation) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = '<div class="font-semibold text-slate-700 mb-1">🚉 鄰近車站（依單位配色）</div>' +
+        '<div class="flex flex-wrap gap-x-4 gap-y-1">' +
+        getDeptList().filter((d) => stationMap.get(d) && stationMap.get(d).size > 0).map((d) => {
+          const c = getDeptStationColor(d);
+          return `<span class="inline-flex items-center gap-1.5"><span style="width:10px;height:10px;border-radius:9999px;background:${c.dot};display:inline-block"></span><span class="font-semibold" style="color:${c.fg}">${escapeHtml(d)}</span><span class="text-slate-400">${escapeHtml(Array.from(stationMap.get(d)).join('、'))}</span></span>`;
+        }).join('') + '</div>';
     }
 
     function getDeptBadgeClass(dept = '') {
@@ -2253,6 +2317,10 @@
               ${member.hireDate ? `<span>${escapeHtml(member.hireDate)}</span>` : ''}
               ${member.ext ? `<span class="truncate">${escapeHtml(member.ext)}</span>` : ''}
             </div>
+            ${member.station ? (() => {
+              const sc = getDeptStationColor(member.dept);
+              return `<div class="mt-0.5"><span title="鄰近車站：${escapeHtml(member.station)}" class="inline-flex items-center gap-1 max-w-full px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate" style="background:${sc.bg};color:${sc.fg};border-color:${sc.bd}"><span style="width:6px;height:6px;border-radius:9999px;background:${sc.dot};display:inline-block;flex:none"></span>🚉 ${escapeHtml(member.station)}</span></div>`;
+            })() : ''}
           </div>
         </div>
 
@@ -2442,6 +2510,7 @@
       refreshDepartmentOptions();
       updateStats();
       updateStorageMonitor();
+      renderDeptColorLegend();
 
       const byId = new Map(state.members.map((m) => [m.id, m]));
       const childrenMap = new Map();
@@ -2618,6 +2687,7 @@
         els.memberDept.value = member.dept || '';
         els.memberExt.value = member.ext || '';
         els.memberHireDate.value = member.hireDate || '';
+        els.memberStation.value = member.station || '';
         els.memberNotes.value = member.notes || '';
         populateParentSelect(member.id, member.parentId || '');
         refreshPhotoModalUI(member.photo || '', 0, member.photo ? getByteLength(member.photo) : 0);
@@ -2632,6 +2702,7 @@
         els.memberDept.value = defaultDept || state.selectedDept || '';
         els.memberExt.value = '';
         els.memberHireDate.value = '';
+        els.memberStation.value = '';
         els.memberNotes.value = '';
 
         const fallbackParent = defaultParentId || (state.members[0] ? state.members[0].id : '');
@@ -2659,6 +2730,7 @@
       const code = els.memberCode.value.trim();
       const ext = els.memberExt.value.trim();
       const hireDate = els.memberHireDate.value.trim();
+      const station = els.memberStation.value.trim();
       const notes = els.memberNotes.value.trim();
       const parentId = els.memberParent.value || null;
       const editingId = els.memberId.value;
@@ -2682,6 +2754,7 @@
             code,
             ext,
             hireDate,
+            station,
             notes,
             parentId,
             photo: state.draftPhotoDataUrl || ''
@@ -2708,6 +2781,7 @@
           code,
           ext,
           hireDate,
+          station,
           notes,
           photo: state.draftPhotoDataUrl || ''
         };
@@ -2880,10 +2954,10 @@
     }
 
     function downloadCsvTemplate() {
-      const headers = ['id', 'parentId', '姓名', '職稱', '所屬部門', '工號', '到職日期', '分機/產線', '備註'];
+      const headers = ['id', 'parentId', '姓名', '職稱', '所屬部門', '工號', '到職日期', '鄰近車站', '分機/產線', '備註'];
       const sampleRows = [
-        ['emp-gm', '', '王大明', '廠長', '廠務高階', 'M001', '2022-03-01', '#100', '全廠營運管理'],
-        ['emp-mfg', 'emp-gm', '陳志豪', '製造部經理', '製造部', 'M012', '2023-05-15', '#201', 'SMT與組裝產線管理']
+        ['emp-gm', '', '王大明', '廠長', '廠務高階', 'M001', '2022-03-01', '桃園車站', '#100', '全廠營運管理'],
+        ['emp-mfg', 'emp-gm', '陳志豪', '製造部經理', '製造部', 'M012', '2023-05-15', '內壢車站', '#201', 'SMT與組裝產線管理']
       ];
       const csvLines = [headers, ...sampleRows]
         .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
@@ -2904,7 +2978,7 @@
     function exportCsvFile() {
       try {
         const byId = new Map(state.members.map((m) => [m.id, m]));
-        const headers = ['id', 'parentId', '直屬主管姓名', '姓名', '職稱', '所屬部門', '工號', '到職日期', '分機/產線', '備註'];
+        const headers = ['id', 'parentId', '直屬主管姓名', '姓名', '職稱', '所屬部門', '工號', '到職日期', '鄰近車站', '分機/產線', '備註'];
         const dataRows = state.members.map((m) => {
           const parentObj = m.parentId ? byId.get(m.parentId) : null;
           return [
@@ -2916,6 +2990,7 @@
             m.dept || '',
             m.code || '',
             m.hireDate || '',
+            m.station || '',
             m.ext || '',
             m.notes || ''
           ];
@@ -2968,6 +3043,7 @@
           const idxDept = findCol(['所屬部門', '部門', 'dept', 'department'], 2);
           const idxCode = findCol(['工號', 'code', '員工編號'], -1);
           const idxHireDate = findCol(['到職日期', '到職日', 'hiredate', 'hire_date'], -1);
+          const idxStation = findCol(['鄰近車站', '車站', 'station'], -1);
           const idxExt = findCol(['分機/產線', '分機', '產線', 'ext', '聯絡'], -1);
           const idxNotes = findCol(['備註', '職掌說明', '職掌', 'notes'], -1);
 
@@ -2994,6 +3070,7 @@
               dept: dept || '未指定部門',
               code: idxCode >= 0 ? (row[idxCode] || '').trim() : '',
               hireDate: idxHireDate >= 0 ? (row[idxHireDate] || '').trim() : '',
+              station: idxStation >= 0 ? (row[idxStation] || '').trim() : '',
               ext: idxExt >= 0 ? (row[idxExt] || '').trim() : '',
               notes: idxNotes >= 0 ? (row[idxNotes] || '').trim() : '',
               photo: existingById.get(assignedId)?.photo || ''
@@ -3034,6 +3111,7 @@
               dept: item.dept,
               code: item.code,
               hireDate: item.hireDate,
+              station: item.station,
               ext: item.ext,
               notes: item.notes,
               photo: item.photo
@@ -3107,6 +3185,7 @@
             dept: String(item.dept || '未指定部門').trim(),
             code: String(item.code || '').trim(),
             hireDate: String(item.hireDate || '').trim(),
+            station: String(item.station || '').trim(),
             ext: String(item.ext || '').trim(),
             notes: String(item.notes || '').trim(),
             photo: typeof item.photo === 'string' && item.photo.startsWith('data:image/') ? item.photo : ''
